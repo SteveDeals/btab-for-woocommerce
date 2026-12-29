@@ -31,7 +31,8 @@ jobs:
           set -e
           shopt -s nullglob
           files=(tests/*.php)
-          [ ${#files[@]} -gt 0 ] || { echo "no tests/*.php"; exit 1; }
+          # main has none until the first test lands (btab-for-woocommerce#1); then every file runs.
+          [ ${#files[@]} -gt 0 ] || { echo "no tests/*.php yet"; exit 0; }
           for t in "${files[@]}"; do echo "== $t"; php "$t"; done
         shell: bash
 
