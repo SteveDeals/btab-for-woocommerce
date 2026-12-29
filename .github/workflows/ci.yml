@@ -1,0 +1,44 @@
+name: CI
+# Pull-request checks for the plugin, on our own runner (DEC-0129: no GitHub-hosted runner gates anything).
+# The runner pool (label woo-plugin-ci, user ci-apps on server01) is btab-api scripts/provision-repo-runners.sh,
+# slug woo-plugin. PHP comes from the php:7.4-cli container (the plugin's lowest supported PHP), not the runner.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  php:
+    name: PHP lint and tests
+    runs-on: [self-hosted, woo-plugin-ci]
+    container:
+      image: php:7.4-cli
+    steps:
+      - uses: actions/checkout@v4
+      - name: Lint every PHP file
+        run: |
+          set -e
+          find . -name '*.php' -not -path './vendor/*' -print0 | xargs -0 -n1 php -l
+      - name: Run the tests (each tests/*.php exits non-zero on a failure)
+        run: |
+          set -e
+          shopt -s nullglob
+          files=(tests/*.php)
+          [ ${#files[@]} -gt 0 ] || { echo "no tests/*.php"; exit 1; }
+          for t in "${files[@]}"; do echo "== $t"; php "$t"; done
+        shell: bash
+
+  ci-gate:
+    name: CI gate
+    if: always()
+    needs: [php]
+    runs-on: [self-hosted, woo-plugin-ci]
+    steps:
+      - run: '[ "${{ needs.php.result }}" = success ] || { echo "PHP lint and tests did not pass: ${{ needs.php.result }}"; exit 1; }'
