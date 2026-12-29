@@ -247,7 +247,10 @@ class Btab_WC_Events
             return false;
         }
         $t = '';
-        $v1 = '';
+        // EVERY v1, not the last one. While btab rotates a secret the header
+        // carries two (old and new), in either order; keeping only the last
+        // refused a good delivery whose matching signature came first.
+        $signatures = array();
         foreach (explode(',', $header) as $part) {
             $bits = explode('=', trim($part), 2);
             if (count($bits) !== 2) {
@@ -255,11 +258,11 @@ class Btab_WC_Events
             }
             if ($bits[0] === 't') {
                 $t = $bits[1];
-            } elseif ($bits[0] === 'v1') {
-                $v1 = $bits[1];
+            } elseif ($bits[0] === 'v1' && $bits[1] !== '') {
+                $signatures[] = $bits[1];
             }
         }
-        if ($t === '' || $v1 === '' || !ctype_digit($t)) {
+        if ($t === '' || !$signatures || !ctype_digit($t)) {
             return false;
         }
         // A body captured once must not work tomorrow.
@@ -268,7 +271,12 @@ class Btab_WC_Events
         }
         $expected = hash_hmac('sha256', $t . '.' . $raw, $secret);
         // Constant time: a byte-by-byte compare leaks the secret to anyone
-        // patient enough to time the answers.
-        return hash_equals($expected, $v1);
+        // patient enough to time the answers. Every signature is compared,
+        // with no early exit, so the time taken does not say which one matched.
+        $ok = false;
+        foreach ($signatures as $sig) {
+            $ok = hash_equals($expected, $sig) || $ok;
+        }
+        return $ok;
     }
 }
